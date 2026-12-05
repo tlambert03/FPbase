@@ -5,3 +5,5 @@ Disallow: /protein/*/ver/
 Disallow: /protein/*/rev/
 Disallow: /collection/*/
 Disallow: /microscope/*/report/
+Disallow: /accounts/
+Disallow: /problems/

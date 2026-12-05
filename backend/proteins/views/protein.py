@@ -38,6 +38,7 @@ from django.views.decorators.vary import vary_on_cookie
 from django.views.generic import CreateView, DetailView, ListView, UpdateView, base
 from reversion.models import Revision, Version
 
+from fpbase.cache_utils import get_versioned, set_versioned
 from fpbase.util import is_ajax, protein_page_key_prefix, uncache_protein_page
 from proteins.extrest.entrez import get_cached_gbseqs
 from proteins.extrest.ga import cached_ga_popular
@@ -597,29 +598,45 @@ class ComparisonView(base.TemplateView):
         return context
 
 
+def _render_cached_problems(request, template: str, build_context) -> HttpResponse:
+    """Render `template`, with its context computed once per data version."""
+    version, context = get_versioned(f"problems:{template}")
+    if context is None:
+        context = build_context()
+        set_versioned(f"problems:{template}", version, context)
+    return render(request, template, {**context, "request": request})
+
+
 def problems_gaps(request):
-    return render(
-        request,
-        "problems_gaps.html",
-        {
-            "noseqs": Protein.visible.filter(seq__isnull=True).values("name", "slug"),
-            "nostates": Protein.visible.filter(states=None).values("name", "slug"),
-            "noparent": Protein.visible.filter(parent_organism__isnull=True),
-            "only2p": (
-                State.objects.filter(spectra__subtype="2p")
-                .exclude(spectra__subtype="ex")
-                .distinct("protein")
-                .values("protein__name", "protein__slug")
-            ),
-            "nolineage": Protein.visible.filter(lineage=None)
+    return _render_cached_problems(request, "problems_gaps.html", _problems_gaps_context)
+
+
+def _problems_gaps_context() -> dict:
+    return {
+        "noseqs": list(Protein.visible.filter(seq__isnull=True).values("name", "slug")),
+        "nostates": list(Protein.visible.filter(states=None).values("name", "slug")),
+        "noparent": list(Protein.visible.filter(parent_organism__isnull=True)),
+        "only2p": list(
+            State.objects.filter(spectra__subtype="2p")
+            .exclude(spectra__subtype="ex")
+            .distinct("protein")
+            .values("protein__name", "protein__slug")
+        ),
+        "nolineage": list(
+            Protein.visible.filter(lineage=None)
             .annotate(ns=Count("states__spectra"))
-            .order_by("-ns"),
-            "request": request,
-        },
-    )
+            .order_by("-ns")
+        ),
+    }
 
 
 def problems_inconsistencies(request):
+    return _render_cached_problems(
+        request, "problems_inconsistencies.html", _problems_inconsistencies_context
+    )
+
+
+def _problems_inconsistencies_context() -> dict:
     titles = reduce(
         operator.or_,
         (
@@ -667,23 +684,18 @@ def problems_inconsistencies(request):
         if (prot.switch_type or suggestion) and (prot.switch_type != suggestion):
             bad_switch.append((prot, dict(Protein.SwitchingChoices.choices).get(suggestion)))
 
-    return render(
-        request,
-        "problems_inconsistencies.html",
-        {
-            "histags": Protein.visible.filter(seq__icontains="HHHHH").values("name", "slug"),
-            "linprobs": [
-                (node.protein, v)
-                for node, v in check_lineages()[0].items()
-                if node.protein.is_visible()
-            ],
-            "nomet": Protein.visible.exclude(seq__isnull=True).exclude(seq__istartswith="M"),
-            "bad_switch": bad_switch,
-            "switchers": switchers,
-            "request": request,
-            "mismatch": gb_mismatch,
-        },
-    )
+    return {
+        "histags": list(Protein.visible.filter(seq__icontains="HHHHH").values("name", "slug")),
+        "linprobs": [
+            (node.protein, v)
+            for node, v in check_lineages()[0].items()
+            if node.protein.is_visible()
+        ],
+        "nomet": list(Protein.visible.exclude(seq__isnull=True).exclude(seq__istartswith="M")),
+        "bad_switch": bad_switch,
+        "switchers": list(switchers),
+        "mismatch": gb_mismatch,
+    }
 
 
 def _get_or_create_reference(doi: str) -> Reference:
