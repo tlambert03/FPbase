@@ -32,7 +32,7 @@ function loadSmiles(pdbid) {
 
   // Escape HTML to prevent XSS
   const chromoId = $("<div>").text(chromophore.id).html()
-  const svgUrl = `https://cdn.rcsb.org/images/ccd/unlabeled/${chromoId[0]}/${chromoId}.svg`
+  const svgUrl = `https://cdn.rcsb.org/images/ccd/unlabeled/${chromoId}.svg`
 
   $("#smilesDrawing div").html(
     `<a href="https://www.rcsb.org/ligand/${chromoId}">
