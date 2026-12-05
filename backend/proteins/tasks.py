@@ -1,7 +1,13 @@
 from celery import shared_task
 from sentry_sdk import capture_exception
 
+from proteins.extrest import ga
 from proteins.util.helpers import forster_list
+
+
+@shared_task
+def refresh_ga_report(key: str) -> None:
+    ga.refresh_ga_report(key)
 
 
 @shared_task
