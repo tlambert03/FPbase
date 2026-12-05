@@ -478,7 +478,9 @@ class ActivityView(ListView):
             .order_by(F("primary_reference__date").desc(nulls_last=True))[:15]
         )
         try:
-            data["most_viewed"] = {k: v[:12] for k, v in cached_ga_popular().items()}
+            popular = cached_ga_popular()
+            if any(popular.values()):
+                data["most_viewed"] = {k: v[:12] for k, v in popular.items()}
         except Exception as e:
             logger.error(e)
         data["most_favorited"] = most_favorited(max_results=18)

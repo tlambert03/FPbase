@@ -1,4 +1,5 @@
 import re
+import time
 from collections import Counter
 from contextlib import suppress
 
@@ -45,18 +46,49 @@ def run_report(client: AuthorizedSession, request: dict) -> list[dict]:
     return response.json().get("rows", [])  # "rows" is omitted when there are none
 
 
-def cached_ga_popular(max_age=60 * 60 * 24):
-    results = cache.get("ga_popular_proteins")
-    if not results:
-        client = get_client()
-        results = {
-            "day": ga_popular_proteins(client, 1),
-            "week": ga_popular_proteins(client, 7),
-            "month": ga_popular_proteins(client, 30),
-            "year": ga_popular_proteins(client, 365),
-        }
-        cache.set("ga_popular_proteins", results, max_age)
-    return results
+# Results are refreshed by a Celery task, never inside a web request: a slow GA API
+# used to hold web workers until gunicorn killed them, and every request retried.
+GA_FRESH_FOR = 60 * 60 * 24
+GA_KEEP_FOR = 60 * 60 * 24 * 30  # serve stale results this long if refreshes keep failing
+GA_REFRESH_LOCK_TTL = 60 * 10
+
+
+def _fetch_popular() -> dict[str, list[tuple[str, str, float]]]:
+    client = get_client()
+    periods = {"day": 1, "week": 7, "month": 30, "year": 365}
+    return {period: ga_popular_proteins(client, days) for period, days in periods.items()}
+
+
+def _fetch_spectra_views() -> dict[int, int]:
+    return ga_spectra_views(get_client())
+
+
+# keys differ from the pre-Celery cache entries, which held bare results
+GA_REPORTS = {"ga:popular_proteins": _fetch_popular, "ga:spectra_views": _fetch_spectra_views}
+
+
+def refresh_ga_report(key: str) -> None:
+    """Fetch a GA report into the cache (run by the `refresh_ga_report` Celery task)."""
+    try:
+        cache.set(key, (time.time(), GA_REPORTS[key]()), GA_KEEP_FOR)
+    finally:
+        cache.delete(f"{key}:refreshing")
+
+
+def _cached_report(key: str, default):
+    """Return the cached report (`default` if none yet), queueing a refresh if stale."""
+    entry = cache.get(key)
+    if (entry is None or time.time() - entry[0] > GA_FRESH_FOR) and cache.add(
+        f"{key}:refreshing", 1, GA_REFRESH_LOCK_TTL
+    ):
+        from proteins.tasks import refresh_ga_report as task  # circular: tasks imports ga
+
+        task.delay(key)
+    return default if entry is None else entry[1]
+
+
+def cached_ga_popular() -> dict[str, list[tuple[str, str, float]]]:
+    return _cached_report("ga:popular_proteins", {"day": [], "week": [], "month": [], "year": []})
 
 
 def ga_popular_proteins(client: AuthorizedSession, days: int = 30) -> list[tuple[str, str, float]]:
@@ -110,12 +142,8 @@ def ga_popular_proteins(client: AuthorizedSession, days: int = 30) -> list[tuple
     return with_percent
 
 
-def cached_ga_spectra_views(max_age=60 * 60 * 24) -> dict[int, int]:
-    results = cache.get("ga_spectra_views")
-    if results is None:
-        results = ga_spectra_views(get_client())
-        cache.set("ga_spectra_views", results, max_age)
-    return results
+def cached_ga_spectra_views() -> dict[int, int]:
+    return _cached_report("ga:spectra_views", {})
 
 
 def ga_spectra_views(client: AuthorizedSession, days: int = 365) -> dict[int, int]:
