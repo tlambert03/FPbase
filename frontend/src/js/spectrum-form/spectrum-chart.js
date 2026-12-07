@@ -4,7 +4,7 @@
  * Highcharts-based spectrum preview with click-to-set-peak support.
  */
 
-import Highcharts from "highcharts"
+import Highcharts from "../highcharts"
 
 /**
  * Create a spectrum preview chart.
