@@ -1,5 +1,5 @@
-import Highcharts from "highcharts"
 import { createFormData, fetchWithSentry } from "./ajax-sentry"
+import Highcharts from "./highcharts"
 
 const $ = window.jQuery // jQuery loaded from CDN
 

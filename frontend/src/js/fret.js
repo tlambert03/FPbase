@@ -1,4 +1,4 @@
-import Highcharts from "highcharts"
+import Highcharts from "./highcharts"
 import "highcharts/modules/no-data-to-display"
 import { fetchWithSentry } from "./ajax-sentry"
 import { icon } from "./icons.js"

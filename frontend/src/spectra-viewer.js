@@ -8,6 +8,7 @@ import "@vitejs/plugin-react/preamble"
 import "./js/sentry-init.js"
 
 import "./js/detect-touch"
+import "./js/highcharts"
 import App from "@fpbase/spectra"
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"

@@ -408,6 +408,14 @@ def test_spectra_graph(live_server: LiveServer, page: Page, params: dict) -> Non
         )
 
 
+def test_chart_stays_light_in_os_dark_mode(spectra_viewer: Page) -> None:
+    """Highcharts 13 follows the OS color scheme by default; FPbase has no dark mode."""
+    spectra_viewer.emulate_media(color_scheme="dark")
+    _add_egfp_to_viewer(spectra_viewer)
+    background = spectra_viewer.locator("#spectra-viewer .highcharts-background")
+    expect(background).to_have_css("fill", "rgb(255, 255, 255)")
+
+
 def test_subtype_visibility_toggles(spectra_viewer: Page) -> None:
     """Test that clicking subtype toggle buttons (EX, EM, 2P) changes spectrum visibility.
 
