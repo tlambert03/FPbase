@@ -5,6 +5,7 @@ import logging
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import JsonResponse
+from django.http.request import RawPostDataException
 from django.shortcuts import render
 from django.views.csrf import csrf_failure as default_csrf_failure
 from django.views.generic import TemplateView
@@ -264,8 +265,8 @@ class RateLimitedGraphQLView(GraphQLView):
             errors = []
         try:
             body = json.loads(request.body) if request.method == "POST" else {}
-        except ValueError:
-            body = {}
+        except (ValueError, RawPostDataException):  # not JSON: may be a form
+            body = request.POST
         body = body if isinstance(body, dict) else {}
         query = request.GET.get("query") or body.get("query") or ""
         logger.warning(

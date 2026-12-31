@@ -112,3 +112,8 @@ def test_protein_secondary_reference() -> None:
 def test_reference_page_lists_secondary_proteins(client: Client) -> None:
     html = client.get(_reference_page(1)).content.decode()
     assert "Secondary Proteins" in html
+
+
+@pytest.mark.parametrize("pk", ["not-a-number", "999999999", "9" * 30])
+def test_unknown_author_is_not_found(client: Client, pk: str) -> None:
+    assert client.get(f"/reference/author/{pk}/").status_code == 404
